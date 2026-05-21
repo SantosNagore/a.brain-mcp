@@ -1,0 +1,36 @@
+services:
+  mcp-rag:
+    build: .
+    container_name: mcp-rag
+    restart: unless-stopped
+    env_file:
+      - /home/santos/core/.env
+      - .env
+    ports:
+      - "127.0.0.1:8650:8650"
+    volumes:
+      - /home/santos/idc.ventures/inbox/rag_db/chroma:/data/chroma:ro
+      - ./invitations.json:/app/invitations.json:ro
+      - ./allowed_emails.json:/app/allowed_emails.json:ro
+      - ./logs:/app/logs
+      - mcp_rag_models:/models
+    networks:
+      - core-net
+      - stones-core
+      - bonham-internal
+    deploy:
+      resources:
+        limits:
+          memory: 16g
+
+volumes:
+  mcp_rag_models:
+
+networks:
+  core-net:
+    external: true
+  stones-core:
+    external: true
+  bonham-internal:
+    external: true
+    name: themis_bonham-internal
