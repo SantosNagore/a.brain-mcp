@@ -38,9 +38,22 @@ Adicionalmente, el OAuth flow usa **Microsoft Entra ID** para validar que el ema
 
 ## Deploy
 
-### Producción (Render)
+### Producción actual (santos server + Supabase)
 
-El servicio está pensado para correr en **Render** apuntando a Supabase EU-west-1.
+El runtime corre en el server `santos` (Minisforum, Ubuntu 24.04) como container Docker, expuesto en `mcp.psn365.fit` via Caddy + Cloudflare Tunnel. La data vive en Supabase EU-west-1.
+
+```bash
+cd ~/core/mcp-rag
+docker compose up -d --build
+docker logs mcp-rag --tail 30
+# Esperar: "A.brain MCP listening on 0.0.0.0:8650 (public=https://mcp.psn365.fit)"
+```
+
+**Caddy + Cloudflare Tunnel ya están configurados** para `mcp.psn365.fit`. Cualquier push al main del repo + rebuild del container hace deploy.
+
+El watchdog `watts` (systemd) reinicia el container si se cae.
+
+### Deploy externo (futuro — cuando se decida)
 
 **Setup inicial en Render:**
 1. New Web Service → conectar repo `SantosNagore/mcp-rag` branch `main`
@@ -81,17 +94,19 @@ El servicio está pensado para correr en **Render** apuntando a Supabase EU-west
 3. En Cloudflare DNS de `psn365.fit` → reemplazar el CNAME existente de `mcp` para que apunte al de Render
 4. Esperar 5-10 min para propagation + SSL cert auto-issued
 
-### Desarrollo local
+### Desarrollo local (otra máquina)
+
+Para correr el MCP en tu propia máquina (debugging, contribuir desde un PR):
 
 ```bash
-cd ~/core/mcp-rag
+git clone https://github.com/SantosNagore/mcp-rag
+cd mcp-rag
 cp .env.example .env   # editar con los DSNs y secrets
 docker compose up -d --build
 docker logs mcp-rag --tail 30
-# Esperar: "A.brain MCP listening on 0.0.0.0:8650 (public=...)"
 ```
 
-Para desarrollo local apuntando al Supabase de producción, usar `SUPABASE_DSN` con rol `mcp_readonly`.
+Apuntando a Supabase de producción con rol `mcp_readonly` no es destructivo (read-only).
 
 ---
 
