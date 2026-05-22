@@ -9,7 +9,7 @@ services:
     ports:
       - "127.0.0.1:8650:8650"
     volumes:
-      - /home/santos/idc.ventures/inbox/rag_db/chroma:/data/chroma:ro
+      # Chroma mount removed 2026-05-22 — data migrated to Supabase rag_idc.chunks
       - ./invitations.json:/app/invitations.json:ro
       - ./allowed_emails.json:/app/allowed_emails.json:ro
       - ./logs:/app/logs
