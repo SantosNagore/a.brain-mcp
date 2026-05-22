@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# revoke-invite USER_OR_TOKEN
+# Removes the invitation matching either the user name or the token.
+set -euo pipefail
+
+ARG="${1:-}"
+if [ -z "$ARG" ]; then
+  echo "usage: $0 USER_OR_TOKEN" >&2
+  exit 1
+fi
+
+INV_FILE="$(dirname "$0")/../invitations.json"
+
+python3 - "$INV_FILE" "$ARG" <<'PY'
+import json, sys
+path, arg = sys.argv[1:]
+with open(path) as f:
+    data = json.load(f)
+to_remove = [t for t, e in data.items() if t == arg or e.get("user") == arg]
+if not to_remove:
+    print(f"no match for: {arg}", file=sys.stderr)
+    sys.exit(1)
+for t in to_remove:
+    print(f"revoking {data[t].get('user')} (token={t[:8]}...)")
+    del data[t]
+with open(path, "w") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+PY
+
+echo "Note: existing access tokens stay valid until their TTL expires (default 90d)."
+echo "To force-revoke immediately, rotate JWT_SECRET in .env and restart mcp-rag."

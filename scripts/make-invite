@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# make-invite USER [NOTE]
+# Generates a 32-char random token and appends it to invitations.json.
+# Prints the token to stdout so you can copy+paste it into Telegram.
+set -euo pipefail
+
+USER="${1:-}"
+NOTE="${2:-added $(date +%Y-%m-%d)}"
+
+if [ -z "$USER" ]; then
+  echo "usage: $0 USER [NOTE]" >&2
+  exit 1
+fi
+
+INV_FILE="$(dirname "$0")/../invitations.json"
+
+if [ ! -f "$INV_FILE" ]; then
+  echo "{}" > "$INV_FILE"
+fi
+
+TOKEN="$(openssl rand -hex 16)"
+
+python3 - "$INV_FILE" "$TOKEN" "$USER" "$NOTE" <<'PY'
+import json, sys
+path, tok, user, note = sys.argv[1:]
+with open(path) as f:
+    data = json.load(f)
+data[tok] = {"user": user, "note": note}
+with open(path, "w") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+PY
+
+echo
+echo "Invitation created for: $USER"
+echo "Token: $TOKEN"
+echo
+echo "Send to user (e.g., via Telegram):"
+echo "  URL:   https://mcp.psn365.fit/mcp"
+echo "  Token: $TOKEN"
+echo
+echo "Then in their Claude app:"
+echo "  Settings → Connectors → Add custom connector"
+echo "  Paste URL, then paste the token on the login page."

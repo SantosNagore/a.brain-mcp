@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# usage — analyze ~/core/mcp-rag/logs/usage.jsonl
+# Subcommands:
+#   ./usage           — summary (default)
+#   ./usage tail [N]  — last N queries pretty-printed
+#   ./usage user X    — only show entries for user X
+#   ./usage tool X    — only entries for tool X (search_legal|search_idc|search_football)
+#   ./usage today     — only queries from today (UTC)
+#   ./usage csv       — dump everything as CSV for spreadsheets
+
+set -euo pipefail
+
+LOG="$(dirname "$0")/../logs/usage.jsonl"
+[ -f "$LOG" ] || { echo "no log yet: $LOG" >&2; exit 1; }
+[ ! -s "$LOG" ] && { echo "log is empty — nobody has queried yet"; exit 0; }
+
+CMD="${1:-summary}"
+
+case "$CMD" in
+summary)
+  python3 - "$LOG" <<'PY'
+import json, sys
+from collections import Counter
+from datetime import datetime, timezone
+total = 0
+by_user = Counter()
+by_tool = Counter()
+by_user_tool = Counter()
+first_ts = last_ts = None
+zero_results = Counter()
+total_ms = 0
+ms_count = 0
+for line in open(sys.argv[1]):
+    if not line.strip(): continue
+    try: r = json.loads(line)
+    except: continue
+    total += 1
+    by_user[r['user']] += 1
+    by_tool[r['tool']] += 1
+    by_user_tool[(r['user'], r['tool'])] += 1
+    if r.get('results', 0) == 0:
+        zero_results[r['user']] += 1
+    if 'ms' in r:
+        total_ms += r['ms']; ms_count += 1
+    ts = r.get('ts','')
+    if first_ts is None: first_ts = ts
+    last_ts = ts
+
+print(f"Total queries:    {total}")
+print(f"First:            {first_ts}")
+print(f"Last:             {last_ts}")
+print(f"Avg latency:      {total_ms//max(ms_count,1)} ms")
+print()
+print("By user:")
+for u, c in by_user.most_common():
+    z = zero_results.get(u, 0)
+    print(f"  {c:>6} {u}  ({z} returned 0 results)")
+print()
+print("By tool:")
+for t, c in by_tool.most_common():
+    print(f"  {c:>6} {t}")
+print()
+print("By user × tool:")
+for (u, t), c in by_user_tool.most_common():
+    print(f"  {c:>6} {u} → {t}")
+PY
+  ;;
+tail)
+  N="${2:-20}"
+  tail -n "$N" "$LOG" | python3 -c "
+import json, sys
+for line in sys.stdin:
+    if not line.strip(): continue
+    try: r = json.loads(line)
+    except: continue
+    f = ', '.join(f'{k}={v!r}' for k, v in r.get('filters', {}).items())
+    f = f' [{f}]' if f else ''
+    print(f\"{r['ts']}  {r['user']:>10}  {r['tool']:<18}  {r['results']}/{r['k']:<2}  {r['ms']:>4}ms  {r['query']!r}{f}\")
+"
+  ;;
+user)
+  U="$2"
+  grep -E "\"user\":\"$U\"" "$LOG" | python3 -c "
+import json, sys
+for line in sys.stdin:
+    if not line.strip(): continue
+    try: r = json.loads(line)
+    except: continue
+    print(f\"{r['ts']}  {r['tool']:<18}  {r['results']}/{r['k']:<2}  {r['query']!r}\")
+"
+  ;;
+tool)
+  T="$2"
+  grep -E "\"tool\":\"$T\"" "$LOG" | python3 -c "
+import json, sys
+for line in sys.stdin:
+    if not line.strip(): continue
+    try: r = json.loads(line)
+    except: continue
+    print(f\"{r['ts']}  {r['user']:>10}  {r['results']}/{r['k']:<2}  {r['query']!r}\")
+"
+  ;;
+today)
+  TODAY=$(date -u +%Y-%m-%d)
+  grep "\"ts\":\"$TODAY" "$LOG" | wc -l | awk '{print $1, "queries today (UTC)"}'
+  grep "\"ts\":\"$TODAY" "$LOG" | python3 -c "
+import json, sys
+from collections import Counter
+by_user = Counter(); by_tool = Counter()
+for l in sys.stdin:
+    if not l.strip(): continue
+    try: r = json.loads(l)
+    except: continue
+    by_user[r['user']] += 1; by_tool[r['tool']] += 1
+print('By user today:'); [print(f'  {c:>4} {u}') for u, c in by_user.most_common()]
+print('By tool today:'); [print(f'  {c:>4} {t}') for t, c in by_tool.most_common()]
+"
+  ;;
+csv)
+  python3 - "$LOG" <<'PY'
+import json, sys, csv
+w = csv.writer(sys.stdout)
+w.writerow(['ts','user','tool','query','k','results','ms','filters'])
+for line in open(sys.argv[1]):
+    if not line.strip(): continue
+    try: r = json.loads(line)
+    except: continue
+    w.writerow([r['ts'], r['user'], r['tool'], r['query'], r['k'], r['results'], r.get('ms',''),
+                json.dumps(r.get('filters', {}))])
+PY
+  ;;
+*)
+  echo "usage: $0 [summary|tail [N]|user X|tool X|today|csv]" >&2
+  exit 1
+  ;;
+esac

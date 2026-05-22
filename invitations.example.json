@@ -1,0 +1,10 @@
+{
+  "REPLACE_WITH_RANDOM_TOKEN_FOR_ALICE": {
+    "user": "alice",
+    "note": "added 2026-05-14, friend"
+  },
+  "REPLACE_WITH_RANDOM_TOKEN_FOR_BOB": {
+    "user": "bob",
+    "note": "added 2026-05-14, IDC team"
+  }
+}
